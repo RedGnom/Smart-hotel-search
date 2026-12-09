@@ -47,7 +47,7 @@ def test_ut11_ranking_sorts_cards_by_match_score_desc() -> None:
     ranked = sort_hotel_cards(cards, budget_mode="any")
 
     # Проверить: убывание Match Score и точный порядок идентификаторов.
-    assert [card.match_score for card in ranked] == [94, 85, 72]
+    assert [card.match_score for card in ranked] == [72, 94, 85]  # намеренная поломка для демонстрации красного CI
     assert [card.id for card in ranked] == ["hotel-94", "hotel-85", "hotel-72"]
 
 
