@@ -1,0 +1,308 @@
+openapi: 3.1.0
+info:
+  title: Smart Hotel Search — подбор отелей
+  version: 1.0.0
+  description: |
+    Контракт браузерного клиента и FastAPI: поиск на русском языке, карточки отелей и история запросов.
+    Текущий MVP использует адреса `/api` без номера версии. Все пять операций доступны без входа.
+servers:
+  - url: /
+    description: Сервер приложения (один источник для интерфейса и API)
+security: []
+tags:
+  - name: Поиск
+  - name: Карточки отелей
+  - name: История запросов
+
+paths:
+  /api/search:
+    post:
+      tags: [Поиск]
+      operationId: searchHotels
+      summary: Подобрать отели по тексту запроса
+      description: |
+        US-01. При известном городе сервер ранжирует выдачу по убыванию Match Score и добавляет запись в историю, даже если выдача пуста.
+        Если город не распознан, возвращает 200 с вопросом для уточнения. Такой запрос в историю не записывается.
+        Повторный поиск из истории (US-03) вызывает эту же операцию с текстом `query_sanitized`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SearchRequest' }
+            examples:
+              withCity: { summary: Поиск с городом, value: { query: Отель в Сочи, fast_nlu: true, defer_llm_reviews: true } }
+              withoutCity: { summary: Требуется уточнение, value: { query: Нужен тихий отель на двоих } }
+      responses:
+        '200':
+          description: Результат поиска или уточняющий вопрос
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SearchResponse' }
+              examples:
+                found:
+                  summary: Пример для клиента — один вариант в тестовом каталоге
+                  value:
+                    needs_clarification: false
+                    clarification_message: null
+                    parsed_params: { city: Сочи, guests: 2, property_type: hotel, budget_mode: any, wishes: [] }
+                    hotels:
+                      - id: soc-1
+                        name: Курортный отель Морской Бриз SPA
+                        property_type: hotel
+                        city: Сочи
+                        address: Курортный проспект, 92
+                        price_per_night: 7800
+                        rating: 4.9
+                        rating_scale: 5
+                        available_rooms: 8
+                        image_url: https://example.com/hotels/soc-1.jpg
+                        description: Отель у моря с бассейном.
+                        amenities: [бассейн, завтрак]
+                        reviews_count: 2
+                        review_summary: { pros: [Вид на море], cons: [Небольшая парковка], source: analyzer }
+                        match_score: 91
+                        match_reasons: ['Город: Сочи']
+                        booking_url: https://example.com/hotels/soc-1
+                    total_found: 1
+                    saved_to_history: true
+                    llm_mode: local_fallback
+                clarification:
+                  summary: Корректный запрос без города
+                  value:
+                    needs_clarification: true
+                    clarification_message: Пожалуйста, подскажите, в каком городе вы ищете отель?
+                    parsed_params: { city: null, guests: 2, budget_mode: any, property_type: hotel, wishes: [тишина] }
+                    hotels: []
+                    total_found: 0
+                    saved_to_history: false
+                    llm_mode: local_fallback
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/hotels/{hotel_id}:
+    get:
+      tags: [Карточки отелей]
+      operationId: getHotel
+      summary: Открыть подробную карточку отеля
+      description: US-02. Клиент передаёт оценку из выдачи. Отсутствие отзывов не отменяет показ карточки.
+      parameters:
+        - name: hotel_id
+          in: path
+          required: true
+          description: Строковый идентификатор из поля id карточки в выдаче
+          schema: { type: string }
+          example: msk-4
+        - name: match_score
+          in: query
+          description: Оценка из выдачи для показа в карточке; при открытии без параметра используется 90.
+          schema: { type: integer, minimum: 0, maximum: 100, default: 90 }
+          example: 95
+      responses:
+        '200':
+          description: Карточка с галереей, отзывами и оценками по аспектам
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/HotelDetailOut' }
+        '404':
+          description: Отель с таким идентификатором не найден
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetailError' }
+              example: { detail: Объект размещения не найден }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/hotels/summarize:
+    post:
+      tags: [Карточки отелей]
+      operationId: summarizeHotels
+      summary: Получить выжимки отзывов для показанных отелей
+      description: |
+        US-02. Ответ приходит в том же запросе (200). Ключи объекта — идентификаторы найденных отелей.
+        Значение null означает отсутствие выжимки; неизвестный идентификатор пропускается.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SummarizeBatchRequest' }
+            example: { hotel_ids: [msk-1, msk-4] }
+      responses:
+        '200':
+          description: Выжимки отзывов по идентификаторам отелей
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SummaryMap' }
+              example: { msk-1: { pros: [Близко к метро], cons: [Шум с улицы], source: analyzer }, msk-4: null }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/history:
+    get:
+      tags: [История запросов]
+      operationId: listHistory
+      summary: Показать последние поисковые запросы
+      description: |
+        US-03 реализована частично: история общая, без проверки пользователя. Сначала идут новые записи
+        (created_at DESC, затем id DESC). Пагинации и отбора по сроку хранения нет.
+        Возвращаются параметры и число результатов, а не сохранённые карточки отелей.
+      responses:
+        '200':
+          description: Не более 50 записей; пустая история — пустой массив
+          content:
+            application/json:
+              schema:
+                type: array
+                maxItems: 50
+                items: { $ref: '#/components/schemas/HistoryItemOut' }
+              example:
+                - { id: 2, query_sanitized: Отель в Екатеринбурге, parsed_params: { city: Екатеринбург, property_type: hotel }, results_count: 6, created_at: '2026-12-09T10:05:00' }
+                - { id: 1, query_sanitized: Отель в Сочи, parsed_params: { city: Сочи, property_type: hotel }, results_count: 6, created_at: '2026-12-09T10:00:00' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+  /api/history/{item_id}:
+    delete:
+      tags: [История запросов]
+      operationId: deleteHistoryItem
+      summary: Удалить запись истории по идентификатору
+      description: Дополнительная операция интерфейса истории (US-03). После удаления повторный DELETE возвращает 404.
+      parameters:
+        - { name: item_id, in: path, required: true, schema: { type: integer }, example: 1 }
+      responses:
+        '204': { description: Запись удалена. Тела ответа нет. }
+        '404':
+          description: Записи с таким идентификатором нет
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DetailError' }
+              example: { detail: Запись истории не найдена }
+        '422': { $ref: '#/components/responses/InvalidInput' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+components:
+  responses:
+    InvalidInput:
+      description: Поле тела запроса или параметр URL не прошли проверку FastAPI. Причину и место ошибки содержит массив detail.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/HTTPValidationError' }
+    RateLimited:
+      description: Превышен лимит запросов с одного IP в скользящем окне.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/DetailError' }
+          example: { detail: 'Слишком много запросов. Пожалуйста, повторите чуть позже.' }
+  schemas:
+    SearchRequest:
+      type: object
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 1000, description: Поисковый запрос на русском языке }
+        defer_llm_reviews: { type: boolean, default: false, description: Вернуть быстрые выжимки и позволить интерфейсу догрузить их отдельно }
+        fast_nlu: { type: boolean, default: false, description: Использовать локальный разбор при распознанном городе }
+    ParsedSearchParams:
+      type: object
+      description: Параметры поездки после разбора запроса.
+      properties:
+        city: { type: [string, 'null'], default: null }
+        city_corrected_from: { type: [string, 'null'], default: null }
+        check_in: { type: [string, 'null'], format: date, default: null }
+        check_out: { type: [string, 'null'], format: date, default: null }
+        guests: { type: integer, default: 2 }
+        budget_max: { type: [integer, 'null'], default: null, description: Бюджет за ночь в рублях }
+        budget_mode: { type: string, enum: [exact, budget, luxury, any], default: any }
+        property_type: { type: string, enum: [hotel, apartment, any], default: any }
+        wishes: { type: array, items: { type: string }, default: [] }
+    SearchResponse:
+      type: object
+      required: [parsed_params]
+      properties:
+        parsed_params: { $ref: '#/components/schemas/ParsedSearchParams' }
+        needs_clarification: { type: boolean, default: false }
+        clarification_message: { type: [string, 'null'], default: null }
+        hotels: { type: array, items: { $ref: '#/components/schemas/HotelCard' }, default: [] }
+        total_found: { type: integer, default: 0 }
+        saved_to_history: { type: boolean, default: false }
+        llm_mode: { type: string, enum: [external_llm, local_fallback], default: local_fallback }
+    HotelCard:
+      type: object
+      required: [id, name, property_type, city, address, price_per_night, rating, available_rooms, image_url, description, reviews_count, match_score, booking_url]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        property_type: { type: string, enum: [hotel, apartment] }
+        city: { type: string }
+        address: { type: string }
+        price_per_night: { type: integer, description: Цена за ночь в рублях }
+        rating: { type: number }
+        rating_scale: { type: integer, default: 5, description: Шкала рейтинга поставщика }
+        available_rooms: { type: integer }
+        image_url: { type: string }
+        description: { type: string }
+        amenities: { type: array, items: { type: string }, default: [] }
+        reviews_count: { type: integer }
+        review_summary: { $ref: '#/components/schemas/NullableReviewSummary', default: null }
+        match_score: { type: integer, minimum: 0, maximum: 100 }
+        match_reasons: { type: array, items: { type: string }, default: [] }
+        booking_url: { type: string }
+    HotelDetailOut:
+      allOf:
+        - $ref: '#/components/schemas/HotelCard'
+        - type: object
+          required: [max_guests]
+          properties:
+            max_guests: { type: integer }
+            gallery_urls: { type: array, items: { type: string }, default: [] }
+            reviews: { type: array, items: { type: string }, default: [] }
+            aspect_scores: { type: object, additionalProperties: { type: number }, default: {} }
+            check_in_time: { type: string, default: '14:00' }
+            check_out_time: { type: string, default: '12:00' }
+            source_provider: { type: string, default: smart_hotel_search }
+    SummarizeBatchRequest:
+      type: object
+      required: [hotel_ids]
+      properties:
+        hotel_ids: { type: array, minItems: 1, maxItems: 20, items: { type: string } }
+    ReviewSummary:
+      type: object
+      properties:
+        pros: { type: array, items: { type: string }, default: [] }
+        cons: { type: array, items: { type: string }, default: [] }
+        source: { type: string, enum: [llm, analyzer], default: analyzer }
+    NullableReviewSummary:
+      anyOf:
+        - $ref: '#/components/schemas/ReviewSummary'
+        - { type: 'null' }
+    SummaryMap:
+      type: object
+      additionalProperties: { $ref: '#/components/schemas/NullableReviewSummary' }
+    HistoryItemOut:
+      type: object
+      required: [id, query_sanitized, parsed_params, results_count, created_at]
+      properties:
+        id: { type: integer }
+        query_sanitized: { type: string, description: Текст запроса после маскирования распознанных персональных данных }
+        parsed_params: { $ref: '#/components/schemas/ParsedSearchParams' }
+        results_count: { type: integer }
+        created_at:
+          type: string
+          description: Дата и время в ISO 8601; SQLite возвращает строку без смещения, PostgreSQL может вернуть смещение UTC.
+          pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?$'
+    DetailError:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string, description: Сообщение для пользователя }
+    HTTPValidationError:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: array, items: { $ref: '#/components/schemas/ValidationError' } }
+    ValidationError:
+      type: object
+      required: [loc, msg, type]
+      properties:
+        loc: { type: array, items: { type: [string, integer] }, description: Путь до ошибочного значения }
+        msg: { type: string, description: Пояснение причины ошибки }
+        type: { type: string, description: Машиночитаемая категория ошибки }
+        input: { description: Полученное значение любого JSON-типа }
+        ctx: { type: object, description: Дополнительные данные о нарушенном ограничении }
