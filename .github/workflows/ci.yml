@@ -1,0 +1,52 @@
+name: CI
+
+# Пайплайн запускается на каждый pull request в main и на push в main.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Новый прогон для той же ветки отменяет предыдущий незавершённый.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: Сборка и тесты
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Получить код
+        uses: actions/checkout@v4
+
+      - name: Проверить, что .env не попал в репозиторий
+        run: |
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then
+            echo "::error::Файл .env не должен храниться в репозитории"
+            exit 1
+          fi
+
+      - name: Установить Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Установить зависимости
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Собрать проект (компиляция исходников)
+        run: python -m compileall -q app tests
+
+      - name: Прогнать тесты
+        run: pytest -q

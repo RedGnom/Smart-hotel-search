@@ -1,0 +1,30 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.3, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\user\Desktop\Курушин\smart_hotel_search\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\user\Desktop\Курушин\smart_hotel_search
+configfile: pytest.ini
+testpaths: tests
+plugins: anyio-4.16.0
+collecting ... collected 13 items
+
+tests/test_api.py::test_health_and_frontend_security_headers PASSED      [  7%]
+tests/test_api.py::test_search_history_auto_save_and_pii_masking PASSED  [ 15%]
+tests/test_api.py::test_search_missing_city_clarification PASSED         [ 23%]
+tests/test_api.py::test_city_colloquial_and_typo_correction PASSED       [ 30%]
+tests/test_api.py::test_relative_dates_and_vague_budget_and_no_reviews PASSED [ 38%]
+tests/test_api.py::test_review_summary_format_and_gemini_integration PASSED [ 46%]
+tests/test_api.py::test_hotel_detail_endpoint PASSED                     [ 53%]
+tests/test_api.py::test_fast_deferred_search_and_rich_catalog PASSED     [ 61%]
+tests/test_api.py::test_101hotels_html_parser PASSED                     [ 69%]
+tests/test_api.py::test_unique_per_hotel_review_summaries PASSED         [ 76%]
+tests/test_api.py::test_socks4_proxy_does_not_crash_endpoints PASSED     [ 84%]
+tests/test_lab5_specs.py::test_ut11_ranking_sorts_cards_by_match_score_desc PASSED [ 92%]
+tests/test_lab5_specs.py::test_ut05_relative_budget_is_budget_mode_without_amount PASSED [100%]
+
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\user\Desktop\Курушин\smart_hotel_search\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+======================== 13 passed, 1 warning in 0.91s ========================

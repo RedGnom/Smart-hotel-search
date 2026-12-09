@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>smart_hotel_search — Интеллектуальный подбор отелей</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="/" class="brand">
+        <span class="brand-logo" aria-hidden="true">HS</span>
+        <span>
+          <strong>smart_hotel_search</strong>
+          <small>Умный подбор жилья по вашим словам</small>
+        </span>
+      </a>
+
+      <nav class="topbar-actions" aria-label="Навигация">
+        <button id="btn-history" class="btn btn-secondary" type="button">
+          История запросов
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <section class="hero" aria-labelledby="hero-title">
+      <h1 id="hero-title">Опишите идеальную поездку одной фразой</h1>
+      <p class="hero-subtitle">
+        Не нужно настраивать десятки фильтров. Напишите город, даты, бюджет и пожелания
+        обычным языком — сервис извлечёт параметры, проанализирует отзывы и подберёт лучшие варианты.
+      </p>
+
+      <form id="search-form" class="dialog-search" novalidate>
+        <label for="search-input" class="sr-only">Поисковый запрос на естественном языке</label>
+        <input
+          id="search-input"
+          class="dialog-input"
+          type="text"
+          maxlength="1000"
+          placeholder="Например: тихий отель в Питере на выходные для двоих с завтраком до 6000 руб"
+          autocomplete="off"
+          required
+        />
+        <button id="search-submit" class="btn btn-primary btn-search" type="submit">
+          Подобрать
+        </button>
+      </form>
+
+      <div id="examples-bar" class="examples-bar" aria-label="Живые примеры запросов">
+        <div class="examples-head">
+          <span class="examples-label">
+            <span class="live-dot" aria-hidden="true"></span>
+            Живые запросы — нажмите, чтобы попробовать:
+          </span>
+          <div class="examples-controls">
+            <label class="turbo-toggle" title="Мгновенный гибридный разбор запроса + фоновое уточнение отзывов через Gemini">
+              <input id="turbo-toggle" type="checkbox" checked />
+              <span>⚡ Турбо-поиск</span>
+            </label>
+            <button id="btn-shuffle-examples" class="shuffle-btn" type="button" title="Показать другие примеры">
+              ↻ Ещё идеи
+            </button>
+          </div>
+        </div>
+        <div id="examples-list" class="examples-list"></div>
+      </div>
+    </section>
+
+    <section id="status-area" class="status-area hidden" aria-live="polite"></section>
+
+    <section id="parsed-section" class="parsed-section hidden" aria-label="Распознанные параметры поездки">
+      <div class="parsed-header">
+        <h2>Распознанные параметры запроса</h2>
+        <span id="llm-mode-badge" class="mode-badge"></span>
+      </div>
+      <div id="parsed-pills" class="parsed-pills"></div>
+    </section>
+
+    <section id="results-section" class="results-section hidden" aria-label="Результаты подбора отелей">
+      <div class="results-header">
+        <h2 id="results-title">Подходящие варианты</h2>
+        <span id="results-count" class="results-count"></span>
+      </div>
+      <div id="hotels-grid" class="hotels-grid"></div>
+    </section>
+  </main>
+
+  <!-- Панель истории запросов -->
+  <aside id="history-drawer" class="drawer hidden" aria-label="История запросов">
+    <div class="drawer-backdrop" id="history-backdrop"></div>
+    <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="history-title">
+      <div class="drawer-head">
+        <h2 id="history-title">История запросов</h2>
+        <button id="btn-history-close" class="btn-icon" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div id="history-list" class="history-list"></div>
+    </div>
+  </aside>
+
+  <!-- Модальное окно детальной карточки отеля -->
+  <div id="hotel-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="hotel-modal-title">
+    <div class="modal-backdrop" id="hotel-modal-backdrop"></div>
+    <div class="modal-card hotel-modal-card">
+      <div class="modal-head">
+        <h2 id="hotel-modal-title">Карточка объекта</h2>
+        <button id="btn-hotel-modal-close" class="btn-icon" type="button" aria-label="Закрыть">&times;</button>
+      </div>
+      <div id="hotel-modal-body" class="hotel-modal-body"></div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="container">
+      <span>smart_hotel_search · ПНИПУ, гр. РИС-23-1Б, 2026</span>
+    </div>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

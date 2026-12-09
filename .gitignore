@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.py[cod]
+*.db
+*.sqlite3
+.env
+.pytest_cache/
+smart_hotel_search_share/
+*.zip
